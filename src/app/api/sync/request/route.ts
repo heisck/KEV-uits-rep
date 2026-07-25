@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    const students = allStudents.filter((s) => {
+    const students = allStudents.filter((s: { indexNumber: string }) => {
       const num = parseInt(s.indexNumber)
       return !isNaN(num) && num >= from && num <= to
     })
@@ -65,7 +65,16 @@ export async function POST(request: NextRequest) {
 
     // Convert images to base64 for offline use
     const studentsWithImages = await Promise.all(
-      students.map(async (student) => {
+      students.map(
+        async (student: {
+          id: string
+          firstName: string
+          lastName: string
+          indexNumber: string
+          studentId: string
+          nfcCode: string
+          imageUrl: string
+        }) => {
         const imageBase64 = await imageToBase64(student.imageUrl)
         return {
           id: student.id,
