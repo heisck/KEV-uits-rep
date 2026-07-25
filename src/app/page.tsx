@@ -1,6 +1,23 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 import StudentForm from '@/components/StudentForm'
 import { ArrowRightIcon } from '@/components/Icons'
+
+function FormFallback() {
+  return (
+    <div className="max-w-2xl mx-auto space-y-5 animate-pulse">
+      <div className="h-44 rounded-[20px] bg-slate-100 dark:bg-slate-800" />
+      <div className="space-y-3">
+        <div className="h-14 rounded-full bg-slate-100 dark:bg-slate-800" />
+        <div className="h-14 rounded-full bg-slate-100 dark:bg-slate-800" />
+        <div className="h-14 rounded-full bg-slate-100 dark:bg-slate-800" />
+        <div className="h-14 rounded-full bg-slate-100 dark:bg-slate-800" />
+        <div className="h-14 rounded-full bg-slate-100 dark:bg-slate-800" />
+      </div>
+      <div className="h-14 rounded-full bg-slate-200 dark:bg-slate-700" />
+    </div>
+  )
+}
 
 export default function Home() {
   return (
@@ -15,8 +32,9 @@ export default function Home() {
           </p>
         </div>
 
-        {/* No card wrapper - clean, pill inputs directly on background */}
-        <StudentForm />
+        <Suspense fallback={<FormFallback />}>
+          <StudentForm />
+        </Suspense>
 
         <div className="mt-10 text-center space-y-4">
           <Link
@@ -26,9 +44,7 @@ export default function Home() {
             <span>View Sync Sessions</span>
             <ArrowRightIcon className="w-4 h-4" />
           </Link>
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">
-            KEV Student Management System
-          </p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500">KEV Student Management System</p>
         </div>
       </div>
     </div>
