@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react'
 import Image from 'next/image'
+import { ImageIcon, UploadIcon, CameraIcon } from '@/components/Icons'
 
 interface ImageUploadProps {
   onImageSelected: (file: File | null) => void
@@ -37,22 +38,24 @@ export default function ImageUpload({ onImageSelected, previewUrl }: ImageUpload
   }
 
   return (
-    <div className="space-y-4">
-      <label className="block text-sm font-medium text-gray-700 mb-2">Student Photo</label>
+    <div className="space-y-3">
+      <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300">
+        Student Photo <span className="text-red-500">*</span>
+      </label>
 
       {previewUrl && (
-        <div className="relative w-48 h-48 mx-auto mb-4">
+        <div className="relative w-44 h-44 sm:w-48 sm:h-48 mx-auto mb-2">
           <Image
             src={previewUrl}
             alt="Preview"
             fill
             unoptimized
-            className="object-cover rounded-full border-4 border-blue-500"
+            className="object-cover rounded-full border-[3px] border-indigo-500 shadow-sm"
           />
           <button
             type="button"
             onClick={() => onImageSelected(null)}
-            className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-8 h-8 flex items-center justify-center hover:bg-red-600 transition-colors"
+            className="absolute -top-1 -right-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full w-7 h-7 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition-colors text-[14px]"
           >
             ×
           </button>
@@ -63,30 +66,38 @@ export default function ImageUpload({ onImageSelected, previewUrl }: ImageUpload
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
-        className={`border-2 border-dashed rounded-3xl p-8 text-center transition-colors ${
-          isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
+        className={`group border-2 border-dashed rounded-[20px] p-6 sm:p-7 text-center transition-all ${
+          isDragging
+            ? 'border-indigo-400 bg-indigo-50/60 dark:bg-indigo-950/30 dark:border-indigo-700'
+            : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/50'
         }`}
       >
-        <div className="space-y-4">
-          <p className="text-gray-600">
+        <div className="space-y-3">
+          <div className="w-10 h-10 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center mx-auto">
+            <ImageIcon className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+          </div>
+          <p className="text-[13px] font-medium text-slate-700 dark:text-slate-300">
             {previewUrl ? 'Change photo' : 'Drop image here or choose an option'}
           </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">JPG, PNG up to 10MB</p>
 
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <div className="flex flex-col sm:flex-row gap-2 justify-center pt-1">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="px-6 py-3 bg-blue-500 text-white rounded-full hover:bg-blue-600 transition-colors font-medium"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-full hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors text-[13px] font-medium"
             >
-              📁 Choose File
+              <UploadIcon className="w-4 h-4" />
+              Choose File
             </button>
 
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
-              className="px-6 py-3 bg-green-500 text-white rounded-full hover:bg-green-600 transition-colors font-medium"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-[13px] font-medium"
             >
-              📷 Take Photo
+              <CameraIcon className="w-4 h-4" />
+              Take Photo
             </button>
           </div>
         </div>
