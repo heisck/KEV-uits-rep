@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 
 interface SyncSession {
   id: string
@@ -14,17 +15,23 @@ interface SyncSession {
   resultsCount: number
 }
 
+type FilterStatus = 'all' | 'pending' | 'completed' | 'failed'
+
 export default function SessionsPage() {
   const [sessions, setSessions] = useState<SyncSession[]>([])
-  const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<string>('all')
+  const [loading, setLoading] = useState<boolean>(true)
+  const [filter, setFilter] = useState<FilterStatus>('all')
 
-  const fetchSessions = async () => {
+  const fetchSessions = useCallback(async () => {
     try {
       setLoading(true)
-      const url = filter === 'all' ? '/api/sync/sessions' : `/api/sync/sessions?status=${filter}`
+      const url =
+        filter === 'all' ? '/api/sync/sessions' : `/api/sync/sessions?status=${filter}`
       const response = await fetch(url)
-      const data = await response.json()
+      const data = (await response.json()) as {
+        success: boolean
+        data: SyncSession[]
+      }
       if (data.success) {
         setSessions(data.data)
       }
@@ -33,13 +40,15 @@ export default function SessionsPage() {
     } finally {
       setLoading(false)
     }
-  }
-
-  useEffect(() => {
-    fetchSessions()
   }, [filter])
 
-  const getStatusColor = (status: string) => {
+  useEffect(() => {
+    // Data fetching is a valid use case for setState in effect
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fetchSessions()
+  }, [fetchSessions])
+
+  const getStatusColor = (status: string): string => {
     switch (status) {
       case 'completed':
         return 'bg-green-100 text-green-800'
@@ -60,7 +69,6 @@ export default function SessionsPage() {
           <p className="text-gray-600">Monitor bulk sync requests and verification results</p>
         </div>
 
-        {/* Filter */}
         <div className="flex justify-center mb-6">
           <div className="bg-white rounded-full p-1 shadow-md">
             <button
@@ -90,16 +98,13 @@ export default function SessionsPage() {
           </div>
         </div>
 
-        {/* Sessions List */}
         <div className="bg-white rounded-3xl shadow-xl p-6">
           {loading ? (
             <div className="text-center py-12">
               <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
             </div>
           ) : sessions.length === 0 ? (
-            <div className="text-center py-12 text-gray-500">
-              No sync sessions found
-            </div>
+            <div className="text-center py-12 text-gray-500">No sync sessions found</div>
           ) : (
             <div className="space-y-4">
               {sessions.map((session) => (
@@ -113,7 +118,11 @@ export default function SessionsPage() {
                         <h3 className="font-semibold text-lg">
                           Index {session.indexFrom} - {session.indexTo}
                         </h3>
-                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(session.status)}`}>
+                        <span
+                          className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(
+                            session.status
+                          )}`}
+                        >
                           {session.status}
                         </span>
                       </div>
@@ -150,12 +159,12 @@ export default function SessionsPage() {
         </div>
 
         <div className="mt-6 text-center">
-          <a
+          <Link
             href="/"
             className="inline-block px-6 py-3 bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors"
           >
             ← Back to Registration
-          </a>
+          </Link>
         </div>
       </div>
     </div>

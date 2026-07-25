@@ -1,27 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 
+interface CreateStudentBody {
+  firstName: string
+  lastName: string
+  indexNumber: string
+  studentId: string
+  nfcCode: string
+  imageUrl: string
+}
+
 // POST /api/students — Register a new student
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
+    const body = (await request.json()) as CreateStudentBody
     const { firstName, lastName, indexNumber, studentId, nfcCode, imageUrl } = body
 
-    // Validation
     if (!firstName || !lastName || !indexNumber || !studentId || !nfcCode || !imageUrl) {
       return NextResponse.json(
-        { error: 'All fields are required: firstName, lastName, indexNumber, studentId, nfcCode, imageUrl' },
+        {
+          error:
+            'All fields are required: firstName, lastName, indexNumber, studentId, nfcCode, imageUrl',
+        },
         { status: 400 }
       )
     }
 
-    // Check for duplicates
     const existing = await prisma.student.findFirst({
       where: {
-        OR: [
-          { indexNumber },
-          { nfcCode },
-        ],
+        OR: [{ indexNumber }, { nfcCode }],
       },
     })
 
@@ -46,15 +53,9 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    return NextResponse.json({
-      success: true,
-      data: student,
-    }, { status: 201 })
+    return NextResponse.json({ success: true, data: student }, { status: 201 })
   } catch (error) {
     console.error('POST /api/students error:', error)
-    return NextResponse.json(
-      { error: 'Failed to register student' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Failed to register student' }, { status: 500 })
   }
 }

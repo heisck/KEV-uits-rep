@@ -1,24 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { prisma, type VerificationResultModel, type SyncSessionModel } from '@/lib/prisma'
 
 interface VerificationResultInput {
   indexNumber: string
   verified: boolean
-  verifiedAt: string // ISO timestamp from client
+  verifiedAt: string
   verifiedBy?: string
   confidence?: number
   metadata?: string
 }
 
-// POST /api/sync/results
-// Bulk send verification results from external system
-// Conflict resolution: latest verifiedAt timestamp wins
+interface SyncResultsBody {
+  sessionId?: string
+  results: VerificationResultInput[]
+}
+
+type ConflictDetail = {
+  indexNumber: string
+  reason: string
+  existingTime: Date
+  newTime: Date
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
+    const body = (await request.json()) as SyncResultsBody
     const { sessionId, results } = body
 
-    // Validate
     if (!results || !Array.isArray(results) || results.length === 0) {
       return NextResponse.json(
         { error: 'results array is required and must not be empty' },
@@ -26,91 +34,85 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Verify session exists if provided
-    let session = null
+    let session: SyncSessionModel | null = null
     if (sessionId) {
-      session = await prisma.syncSession.findUnique({
+      const found = (await prisma.syncSession.findUnique({
         where: { id: sessionId },
-      })
-      if (!session) {
-        return NextResponse.json(
-          { error: 'Session not found' },
-          { status: 404 }
-        )
+      })) as unknown as SyncSessionModel | null
+
+      if (!found) {
+        return NextResponse.json({ error: 'Session not found' }, { status: 404 })
       }
+      session = found
     }
 
-    // Process results with conflict resolution
-    const processedResults = []
-    const conflicts = []
+    const processedResults: VerificationResultModel[] = []
+    const conflicts: ConflictDetail[] = []
 
-    for (const r of results as VerificationResultInput[]) {
-      // Validate required fields
-      if (!r.indexNumber || r.verified === undefined || !r.verifiedAt) {
-        continue // Skip invalid entries
+    for (const input of results) {
+      if (!input.indexNumber || input.verified === undefined || !input.verifiedAt) {
+        continue
       }
 
-      const verifiedAt = new Date(r.verifiedAt)
-      if (isNaN(verifiedAt.getTime())) {
-        continue // Skip invalid timestamps
+      const verifiedAt = new Date(input.verifiedAt)
+      if (Number.isNaN(verifiedAt.getTime())) {
+        continue
       }
 
-      // Find student by index number
-      const student = await prisma.student.findUnique({
-        where: { indexNumber: r.indexNumber },
-      })
+      const student = (await prisma.student.findUnique({
+        where: { indexNumber: input.indexNumber },
+      })) as unknown as { id: string } | null
 
-      // Check for existing results for this student
-      const existingResults = await prisma.verificationResult.findMany({
-        where: { indexNumber: r.indexNumber },
+      const existingResults = (await prisma.verificationResult.findMany({
+        where: { indexNumber: input.indexNumber },
         orderBy: { verifiedAt: 'desc' },
-      })
+      })) as unknown as VerificationResultModel[]
 
-      // Conflict resolution: only keep if this is newer than existing
       const latestExisting = existingResults[0]
       if (latestExisting && latestExisting.verifiedAt >= verifiedAt) {
         conflicts.push({
-          indexNumber: r.indexNumber,
+          indexNumber: input.indexNumber,
           reason: 'Older than existing verification',
           existingTime: latestExisting.verifiedAt,
           newTime: verifiedAt,
         })
-        continue // Skip this result, existing is newer
+        continue
       }
 
-      // Create new result
-      const result = await prisma.verificationResult.create({
+      const result = (await prisma.verificationResult.create({
         data: {
-          indexNumber: r.indexNumber,
-          verified: r.verified,
-          verifiedAt: verifiedAt,
-          verifiedBy: r.verifiedBy || null,
-          confidence: r.confidence ?? null,
-          metadata: r.metadata ?? null,
-          sessionId: sessionId || null,
-          studentId: student?.id || null,
+          indexNumber: input.indexNumber,
+          verified: input.verified,
+          verifiedAt,
+          verifiedBy: input.verifiedBy ?? null,
+          confidence: input.confidence ?? null,
+          metadata: input.metadata ?? null,
+          sessionId: sessionId ?? null,
+          studentId: student?.id ?? null,
         },
-      })
+      })) as unknown as VerificationResultModel
 
       processedResults.push(result)
     }
 
-    // Update session status if provided
-    if (session) {
+    if (session && sessionId) {
       await prisma.syncSession.update({
         where: { id: sessionId },
         data: { status: 'completed' },
       })
     }
 
-    return NextResponse.json({
-      success: true,
-      message: `Processed ${processedResults.length} results, ${conflicts.length} conflicts resolved`,
-      processed: processedResults.length,
-      conflicts: conflicts.length,
-      data: processedResults,
-      conflictDetails: conflicts,
-    }, { status: 201 })
+    return NextResponse.json(
+      {
+        success: true,
+        message: `Processed ${processedResults.length} results, ${conflicts.length} conflicts resolved`,
+        processed: processedResults.length,
+        conflicts: conflicts.length,
+        data: processedResults,
+        conflictDetails: conflicts,
+      },
+      { status: 201 }
+    )
   } catch (error) {
     console.error('POST /api/sync/results error:', error)
     return NextResponse.json(

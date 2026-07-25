@@ -1,16 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { prisma, type StudentBasic } from '@/lib/prisma'
 import { imageToBase64 } from '@/lib/cloudinary'
 
-// POST /api/sync/request
-// Bulk request student data by index number range
-// Returns student info + images as base64 for offline caching
+interface SyncRequestBody {
+  indexFrom: number | string
+  indexTo: number | string
+  requestedBy?: string
+  deviceInfo?: string
+}
+
+type StudentWithImages = StudentBasic & {
+  imageBase64: string
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
+    const body = (await request.json()) as SyncRequestBody
     const { indexFrom, indexTo, requestedBy, deviceInfo } = body
 
-    // Validate
     if (indexFrom === undefined || indexTo === undefined) {
       return NextResponse.json(
         { error: 'indexFrom and indexTo are required' },
@@ -18,29 +25,24 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const from = parseInt(indexFrom)
-    const to = parseInt(indexTo)
+    const from = typeof indexFrom === 'string' ? parseInt(indexFrom, 10) : indexFrom
+    const to = typeof indexTo === 'string' ? parseInt(indexTo, 10) : indexTo
 
-    if (isNaN(from) || isNaN(to) || from > to) {
-      return NextResponse.json(
-        { error: 'Invalid index range' },
-        { status: 400 }
-      )
+    if (Number.isNaN(from) || Number.isNaN(to) || from > to) {
+      return NextResponse.json({ error: 'Invalid index range' }, { status: 400 })
     }
 
-    // Create sync session
     const session = await prisma.syncSession.create({
       data: {
         indexFrom: from,
         indexTo: to,
-        requestedBy: requestedBy || null,
-        deviceInfo: deviceInfo || null,
+        requestedBy: requestedBy ?? null,
+        deviceInfo: deviceInfo ?? null,
         status: 'pending',
       },
     })
 
-    // Fetch all students and filter by numeric range
-    const allStudents = await prisma.student.findMany({
+    const allStudents = (await prisma.student.findMany({
       select: {
         id: true,
         firstName: true,
@@ -50,31 +52,20 @@ export async function POST(request: NextRequest) {
         nfcCode: true,
         imageUrl: true,
       },
+    })) as unknown as StudentBasic[]
+
+    const students = allStudents.filter((student) => {
+      const num = parseInt(student.indexNumber, 10)
+      return !Number.isNaN(num) && num >= from && num <= to
     })
 
-    const students = allStudents.filter((s: { indexNumber: string }) => {
-      const num = parseInt(s.indexNumber)
-      return !isNaN(num) && num >= from && num <= to
-    })
-
-    // Update session with student count
     await prisma.syncSession.update({
       where: { id: session.id },
       data: { studentCount: students.length },
     })
 
-    // Convert images to base64 for offline use
-    const studentsWithImages = await Promise.all(
-      students.map(
-        async (student: {
-          id: string
-          firstName: string
-          lastName: string
-          indexNumber: string
-          studentId: string
-          nfcCode: string
-          imageUrl: string
-        }) => {
+    const studentsWithImages: StudentWithImages[] = await Promise.all(
+      students.map(async (student) => {
         const imageBase64 = await imageToBase64(student.imageUrl)
         return {
           id: student.id,
@@ -83,8 +74,8 @@ export async function POST(request: NextRequest) {
           indexNumber: student.indexNumber,
           studentId: student.studentId,
           nfcCode: student.nfcCode,
-          imageUrl: student.imageUrl, // Keep URL as fallback
-          imageBase64: imageBase64, // Base64 for offline caching
+          imageUrl: student.imageUrl,
+          imageBase64,
         }
       })
     )
@@ -97,9 +88,6 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('POST /api/sync/request error:', error)
-    return NextResponse.json(
-      { error: 'Failed to process sync request' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Failed to process sync request' }, { status: 500 })
   }
 }

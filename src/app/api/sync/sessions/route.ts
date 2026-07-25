@@ -1,21 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { prisma, type SessionWithCount } from '@/lib/prisma'
 
-// GET /api/sync/sessions
-// List all sync sessions with their status
+type FormattedSession = {
+  id: string
+  indexFrom: number
+  indexTo: number
+  requestedAt: Date
+  requestedBy: string | null
+  deviceInfo: string | null
+  status: string
+  studentCount: number
+  resultsCount: number
+}
+
+type SessionWhereInput = {
+  status?: string
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const status = searchParams.get('status')
-    const limit = parseInt(searchParams.get('limit') || '50')
+    const limitParam = searchParams.get('limit')
+    const parsedLimit = limitParam ? parseInt(limitParam, 10) : 50
+    const limit = Number.isNaN(parsedLimit) ? 50 : Math.min(Math.max(parsedLimit, 1), 100)
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const where: any = {}
+    const where: SessionWhereInput = {}
     if (status) {
       where.status = status
     }
 
-    const sessions = await prisma.syncSession.findMany({
+    const sessions = (await prisma.syncSession.findMany({
       where,
       include: {
         _count: {
@@ -24,21 +39,9 @@ export async function GET(request: NextRequest) {
       },
       orderBy: { requestedAt: 'desc' },
       take: limit,
-    })
+    })) as unknown as SessionWithCount[]
 
-    // Format sessions with additional info
-    const formattedSessions = sessions.map(
-      (session: {
-        id: string
-        indexFrom: number
-        indexTo: number
-        requestedAt: Date
-        requestedBy: string | null
-        deviceInfo: string | null
-        status: string
-        studentCount: number
-        _count: { results: number }
-      }) => ({
+    const formattedSessions: FormattedSession[] = sessions.map((session) => ({
       id: session.id,
       indexFrom: session.indexFrom,
       indexTo: session.indexTo,
@@ -57,9 +60,6 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error('GET /api/sync/sessions error:', error)
-    return NextResponse.json(
-      { error: 'Failed to fetch sessions' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Failed to fetch sessions' }, { status: 500 })
   }
 }
