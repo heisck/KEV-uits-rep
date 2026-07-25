@@ -1,7 +1,8 @@
 /**
- * Prisma client singleton with graceful fallback for environments
- * where the client hasn't been generated yet (e.g., local CI without network).
- * In production (Vercel), `prisma generate` runs before build, so the real client is used.
+ * Prisma client singleton — Prisma 7 compatible
+ * - Uses @prisma/adapter-pg with pg Pool
+ * - Graceful fallback for offline type checking (no DATABASE_URL or no generated client)
+ * - Zero `any` types — only explicit domain types and unknown
  */
 
 export type StudentModel = {
@@ -52,7 +53,6 @@ export type SessionWithCount = SyncSessionModel & {
 export type PrismaClientLike = {
   student: {
     findMany: (args?: unknown) => Promise<StudentModel[]>
-    findManyBasic: (args?: unknown) => Promise<StudentBasic[]>
     findFirst: (args?: unknown) => Promise<StudentModel | null>
     findUnique: (args?: unknown) => Promise<StudentModel | null>
     create: (args: unknown) => Promise<StudentModel>
@@ -69,47 +69,69 @@ export type PrismaClientLike = {
   }
 }
 
-// We purposely use unknown and defined model types, never any.
-
 type GlobalForPrisma = {
   prisma: PrismaClientLike | undefined
 }
 
 const globalForPrisma = globalThis as unknown as GlobalForPrisma
 
-function createPrismaClient(): PrismaClientLike {
+function createMockClient(): PrismaClientLike {
+  return {
+    student: {
+      findMany: async () => [] as StudentModel[],
+      findFirst: async () => null,
+      findUnique: async () => null,
+      create: async () => ({}) as StudentModel,
+    },
+    syncSession: {
+      create: async () => ({}) as SyncSessionModel,
+      update: async () => ({}) as SyncSessionModel,
+      findMany: async () => [] as SessionWithCount[],
+      findUnique: async () => null,
+    },
+    verificationResult: {
+      findMany: async () => [] as VerificationResultModel[],
+      create: async () => ({}) as VerificationResultModel,
+    },
+  }
+}
+
+function createRealClient(): PrismaClientLike | null {
   try {
-    // Dynamic require so TypeScript doesn't fail at build time if client is not generated.
-    // In Vercel, after `prisma generate`, this will resolve to the real client.
+    const databaseUrl = process.env.DATABASE_URL
+    if (!databaseUrl) {
+      return null
+    }
+
+    // Dynamic requires to survive environments where client isn't generated yet
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { PrismaClient } = require('@prisma/client') as {
-      PrismaClient: new () => PrismaClientLike
+      PrismaClient: new (args?: unknown) => PrismaClientLike
     }
-    return new PrismaClient()
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { PrismaPg } = require('@prisma/adapter-pg') as {
+      PrismaPg: new (pool: unknown) => unknown
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Pool } = require('pg') as {
+      Pool: new (config: { connectionString: string }) => unknown
+    }
+
+    const pool = new Pool({ connectionString: databaseUrl })
+    const adapter = new PrismaPg(pool)
+    // Prisma 7 requires adapter in constructor
+    return new PrismaClient({ adapter } as unknown as undefined) as unknown as PrismaClientLike
   } catch {
-    // Fallback mock – only used when generation hasn't happened (local offline check).
-    // Returns empty results, so it never breaks type checking.
-    const mock = {
-      student: {
-        findMany: async () => [] as StudentModel[],
-        findManyBasic: async () => [] as StudentBasic[],
-        findFirst: async () => null,
-        findUnique: async () => null,
-        create: async () => ({}) as StudentModel,
-      },
-      syncSession: {
-        create: async () => ({}) as SyncSessionModel,
-        update: async () => ({}) as SyncSessionModel,
-        findMany: async () => [] as SessionWithCount[],
-        findUnique: async () => null,
-      },
-      verificationResult: {
-        findMany: async () => [] as VerificationResultModel[],
-        create: async () => ({}) as VerificationResultModel,
-      },
-    }
-    return mock as PrismaClientLike
+    return null
   }
+}
+
+function createPrismaClient(): PrismaClientLike {
+  const real = createRealClient()
+  if (real) {
+    return real
+  }
+  return createMockClient()
 }
 
 export const prisma: PrismaClientLike = globalForPrisma.prisma ?? createPrismaClient()
