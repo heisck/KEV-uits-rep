@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Student {
+  id          String   @id @default(cuid())
+  firstName   String
+  lastName    String
+  indexNumber String   @unique
+  studentId   String
+  nfcCode     String   @unique
+  imageUrl    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  verificationResults VerificationResult[]
+}
+
+// Tracks bulk sync requests from external devices
+model SyncSession {
+  id           String   @id @default(cuid())
+  indexFrom    Int
+  indexTo      Int
+  requestedAt  DateTime @default(now())
+  requestedBy  String?  // Device identifier or lecturer info
+  deviceInfo   String?  // Optional device metadata
+  status       String   @default("pending") // pending, completed, failed
+  studentCount Int      @default(0)
+
+  results VerificationResult[]
+
+  @@index([requestedAt])
+  @@index([status])
+}
+
+// Stores verification results from external system
+// Conflict resolution: latest verifiedAt timestamp wins
+model VerificationResult {
+  id          String   @id @default(cuid())
+  indexNumber String
+  verified    Boolean
+  verifiedAt  DateTime // When the verification actually happened (from client)
+  verifiedBy  String?  // Who verified (lecturer/device identifier)
+  confidence  Float?
+  metadata    String?
+
+  receivedAt  DateTime @default(now()) // When we received it on server
+
+  sessionId String?
+  session   SyncSession? @relation(fields: [sessionId], references: [id])
+
+  studentId String?
+  student   Student? @relation(fields: [studentId], references: [id])
+
+  @@index([indexNumber])
+  @@index([verifiedAt])
+  @@index([sessionId])
+}
