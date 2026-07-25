@@ -1,7 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+/* eslint-disable react-hooks/set-state-in-effect -- editing mode requires syncing URL param to state */
+
+import { useState, useEffect } from 'react'
+import { useSearchParams, useRouter } from 'next/navigation'
 import ImageUpload from '@/components/ImageUpload'
+import { XIcon } from '@/components/Icons'
 
 interface FormData {
   firstName: string
@@ -11,13 +15,28 @@ interface FormData {
   nfcCode: string
 }
 
+interface StudentRecord {
+  id: string
+  firstName: string
+  lastName: string
+  indexNumber: string
+  studentId: string
+  nfcCode: string
+  imageUrl: string
+}
+
+// 16px to prevent iOS zoom on focus
 const inputBase =
-  'w-full px-6 py-4 text-[15px] font-medium rounded-full border-2 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-100 dark:focus:ring-indigo-900/30 ' +
+  'w-full px-6 py-4 text-[16px] font-medium rounded-full border-2 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-100 dark:focus:ring-indigo-900/30 ' +
   'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 ' +
   'placeholder:text-slate-500 dark:placeholder:text-slate-400 placeholder:font-normal ' +
   'border-slate-200 dark:border-slate-700 focus:border-indigo-500 dark:focus:border-indigo-400'
 
 export default function StudentRegistration() {
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const editIndex = searchParams.get('edit')
+
   const [formData, setFormData] = useState<FormData>({
     firstName: '',
     lastName: '',
@@ -29,7 +48,48 @@ export default function StudentRegistration() {
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isEditing, setIsEditing] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  // Load student for editing when ?edit=indexNumber present
+  useEffect(() => {
+    if (!editIndex) {
+      setIsEditing(false)
+      setEditingId(null)
+      return
+    }
+
+    const fetchStudent = async () => {
+      try {
+        const res = await fetch(`/api/students?indexNumber=${encodeURIComponent(editIndex)}`)
+        const json = (await res.json()) as { success?: boolean; data?: StudentRecord; error?: string }
+        if (!res.ok || !json.data) {
+          throw new Error(json.error || 'Student not found')
+        }
+        const s = json.data
+        setFormData({
+          firstName: s.firstName,
+          lastName: s.lastName,
+          indexNumber: s.indexNumber,
+          studentId: s.studentId,
+          nfcCode: s.nfcCode,
+        })
+        setImageUrl(s.imageUrl)
+        setPreviewUrl(s.imageUrl)
+        setEditingId(s.id)
+        setIsEditing(true)
+        setMessage({ type: 'success', text: `Editing ${s.firstName} ${s.lastName}` })
+      } catch (err) {
+        setMessage({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Failed to load student',
+        })
+      }
+    }
+
+    void fetchStudent()
+  }, [editIndex])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
@@ -44,9 +104,17 @@ export default function StudentRegistration() {
         setPreviewUrl(reader.result as string)
       }
       reader.readAsDataURL(file)
-    } else {
-      setPreviewUrl(null)
+      // When new file chosen, clear old imageUrl so it uploads new one
       setImageUrl(null)
+    } else {
+      // If file cleared and we are not editing, clear all
+      if (!isEditing) {
+        setPreviewUrl(null)
+        setImageUrl(null)
+      } else {
+        // In edit mode, keep existing imageUrl if no new file, but clear preview if user removed
+        setPreviewUrl(imageUrl)
+      }
     }
   }
 
@@ -78,45 +146,57 @@ export default function StudentRegistration() {
 
     try {
       let finalImageUrl = imageUrl
-      if (imageFile && !imageUrl) {
+
+      // If new file selected, upload it
+      if (imageFile) {
         finalImageUrl = await uploadImage()
         setImageUrl(finalImageUrl)
       }
 
       if (!finalImageUrl) {
-        throw new Error('Image upload failed')
+        throw new Error('Image is required')
+      }
+
+      const payload = {
+        ...formData,
+        imageUrl: finalImageUrl,
       }
 
       const response = await fetch('/api/students', {
-        method: 'POST',
+        method: isEditing ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...formData,
-          imageUrl: finalImageUrl,
-        }),
+        body: JSON.stringify(payload),
       })
 
       const data = (await response.json()) as { error?: string }
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to register student')
+        throw new Error(data.error || `Failed to ${isEditing ? 'update' : 'register'} student`)
       }
 
       setMessage({
         type: 'success',
-        text: `Student ${formData.firstName} ${formData.lastName} registered successfully!`,
+        text: isEditing
+          ? `Student ${formData.firstName} ${formData.lastName} updated successfully!`
+          : `Student ${formData.firstName} ${formData.lastName} registered successfully!`,
       })
 
-      setFormData({
-        firstName: '',
-        lastName: '',
-        indexNumber: '',
-        studentId: '',
-        nfcCode: '',
-      })
-      setImageFile(null)
-      setImageUrl(null)
-      setPreviewUrl(null)
+      if (!isEditing) {
+        // Reset only when registering new
+        setFormData({
+          firstName: '',
+          lastName: '',
+          indexNumber: '',
+          studentId: '',
+          nfcCode: '',
+        })
+        setImageFile(null)
+        setImageUrl(null)
+        setPreviewUrl(null)
+      } else {
+        // After edit, clear edit param and stay with updated data
+        router.push('/')
+      }
     } catch (error) {
       setMessage({
         type: 'error',
@@ -127,78 +207,107 @@ export default function StudentRegistration() {
     }
   }
 
+  const handleCancelEdit = () => {
+    setIsEditing(false)
+    setEditingId(null)
+    setFormData({
+      firstName: '',
+      lastName: '',
+      indexNumber: '',
+      studentId: '',
+      nfcCode: '',
+    })
+    setImageFile(null)
+    setImageUrl(null)
+    setPreviewUrl(null)
+    setMessage(null)
+    router.push('/')
+  }
+
   return (
-    <form onSubmit={handleSubmit} className="max-w-2xl mx-auto space-y-6">
+    <form onSubmit={handleSubmit} className="max-w-2xl mx-auto space-y-5">
+      {isEditing && (
+        <div className="flex items-center justify-between p-3 rounded-full bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 text-[13px]">
+          <span className="font-medium text-amber-800 dark:text-amber-200">
+            Editing: {formData.indexNumber} {editingId ? `(${editingId.slice(0, 6)}…)` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={handleCancelEdit}
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-900/30 text-[12px]"
+          >
+            <XIcon className="w-3.5 h-3.5" />
+            Cancel
+          </button>
+        </div>
+      )}
+
       <ImageUpload onImageSelected={handleImageSelected} previewUrl={previewUrl} />
 
-      <div className="space-y-4">
-        <div className="relative">
-          <input
-            type="text"
-            name="firstName"
-            value={formData.firstName}
-            onChange={handleInputChange}
-            placeholder="First Name"
-            required
-            className={inputBase}
-          />
-        </div>
+      <div className="space-y-3">
+        <input
+          type="text"
+          name="firstName"
+          value={formData.firstName}
+          onChange={handleInputChange}
+          placeholder="First Name"
+          required
+          className={inputBase}
+          autoComplete="given-name"
+        />
 
-        <div className="relative">
-          <input
-            type="text"
-            name="lastName"
-            value={formData.lastName}
-            onChange={handleInputChange}
-            placeholder="Last Name"
-            required
-            className={inputBase}
-          />
-        </div>
+        <input
+          type="text"
+          name="lastName"
+          value={formData.lastName}
+          onChange={handleInputChange}
+          placeholder="Last Name"
+          required
+          className={inputBase}
+          autoComplete="family-name"
+        />
 
-        <div className="relative">
-          <input
-            type="text"
-            name="indexNumber"
-            value={formData.indexNumber}
-            onChange={handleInputChange}
-            placeholder="Index Number"
-            required
-            className={inputBase}
-          />
-        </div>
+        <input
+          type="text"
+          name="indexNumber"
+          value={formData.indexNumber}
+          onChange={handleInputChange}
+          placeholder="Index Number"
+          required
+          className={inputBase}
+          autoComplete="off"
+          inputMode="numeric"
+        />
 
-        <div className="relative">
-          <input
-            type="text"
-            name="studentId"
-            value={formData.studentId}
-            onChange={handleInputChange}
-            placeholder="Student ID"
-            required
-            className={inputBase}
-          />
-        </div>
+        <input
+          type="text"
+          name="studentId"
+          value={formData.studentId}
+          onChange={handleInputChange}
+          placeholder="Student ID"
+          required
+          className={inputBase}
+          autoComplete="off"
+        />
 
-        <div className="relative">
-          <input
-            type="text"
-            name="nfcCode"
-            value={formData.nfcCode}
-            onChange={handleInputChange}
-            placeholder="NFC Code (from card scan)"
-            required
-            className={inputBase}
-          />
-        </div>
+        <input
+          type="text"
+          name="nfcCode"
+          value={formData.nfcCode}
+          onChange={handleInputChange}
+          placeholder="NFC Code (from card scan)"
+          required
+          className={inputBase}
+          autoComplete="off"
+        />
       </div>
 
       <button
         type="submit"
-        disabled={isSubmitting || !imageFile}
-        className="w-full px-6 py-4 bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-[15px] font-semibold rounded-full hover:from-indigo-700 hover:to-blue-700 disabled:from-slate-300 disabled:to-slate-300 dark:disabled:from-slate-700 dark:disabled:to-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed transition-all shadow-sm hover:shadow-md"
+        disabled={isSubmitting || (!imageFile && !imageUrl)}
+        className="w-full px-6 py-4 bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-[16px] font-semibold rounded-full hover:from-indigo-700 hover:to-blue-700 disabled:from-slate-300 disabled:to-slate-300 dark:disabled:from-slate-700 dark:disabled:to-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed transition-all"
       >
-        {isSubmitting ? 'Registering...' : 'Register Student'}
+        {isSubmitting ? (isEditing ? 'Updating...' : 'Registering...') : isEditing ? 'Save Changes' : 'Register Student'}
       </button>
 
       {message && (

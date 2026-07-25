@@ -56,6 +56,7 @@ export type PrismaClientLike = {
     findFirst: (args?: unknown) => Promise<StudentModel | null>
     findUnique: (args?: unknown) => Promise<StudentModel | null>
     create: (args: unknown) => Promise<StudentModel>
+    update: (args: unknown) => Promise<StudentModel>
   }
   syncSession: {
     create: (args: unknown) => Promise<SyncSessionModel>
@@ -82,6 +83,7 @@ function createMockClient(): PrismaClientLike {
       findFirst: async () => null,
       findUnique: async () => null,
       create: async () => ({}) as StudentModel,
+      update: async () => ({}) as StudentModel,
     },
     syncSession: {
       create: async () => ({}) as SyncSessionModel,
