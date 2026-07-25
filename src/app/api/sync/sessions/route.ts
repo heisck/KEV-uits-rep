@@ -27,7 +27,18 @@ export async function GET(request: NextRequest) {
     })
 
     // Format sessions with additional info
-    const formattedSessions = sessions.map((session) => ({
+    const formattedSessions = sessions.map(
+      (session: {
+        id: string
+        indexFrom: number
+        indexTo: number
+        requestedAt: Date
+        requestedBy: string | null
+        deviceInfo: string | null
+        status: string
+        studentCount: number
+        _count: { results: number }
+      }) => ({
       id: session.id,
       indexFrom: session.indexFrom,
       indexTo: session.indexTo,
