@@ -1,30 +1,34 @@
+import Link from 'next/link'
 import StudentForm from '@/components/StudentForm'
+import { ArrowRightIcon } from '@/components/Icons'
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-12 px-4">
-      <div className="max-w-4xl mx-auto">
-        <div className="text-center mb-12">
-          <h1 className="text-5xl font-bold text-gray-900 mb-4">
+    <div className="min-h-[calc(100vh-112px)] py-8 sm:py-12 px-4">
+      <div className="max-w-2xl mx-auto">
+        <div className="text-center mb-8 sm:mb-10">
+          <h1 className="text-4xl sm:text-[40px] font-bold tracking-tight text-slate-900 dark:text-white mb-3">
             Student Registration
           </h1>
-          <p className="text-xl text-gray-600">
-            Register students for face verification system
+          <p className="text-[14px] sm:text-[15px] text-slate-600 dark:text-slate-400 max-w-xl mx-auto">
+            Register students for face verification. Data will be synced for offline devices.
           </p>
         </div>
 
-        <div className="bg-white rounded-3xl shadow-xl p-8 md:p-12">
-          <StudentForm />
-        </div>
+        {/* No card wrapper - clean, pill inputs directly on background */}
+        <StudentForm />
 
-        <div className="mt-8 text-center space-y-3">
-          <a
+        <div className="mt-10 text-center space-y-4">
+          <Link
             href="/sessions"
-            className="inline-block px-6 py-3 bg-indigo-600 text-white rounded-full hover:bg-indigo-700 transition-colors"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-full hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-[13px] font-medium"
           >
-            View Sync Sessions
-          </a>
-          <p className="text-sm text-gray-500">KEV Student Management System</p>
+            <span>View Sync Sessions</span>
+            <ArrowRightIcon className="w-4 h-4" />
+          </Link>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500">
+            KEV Student Management System
+          </p>
         </div>
       </div>
     </div>

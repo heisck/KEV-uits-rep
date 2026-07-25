@@ -11,6 +11,12 @@ interface FormData {
   nfcCode: string
 }
 
+const inputBase =
+  'w-full px-6 py-4 text-[15px] font-medium rounded-full border-2 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-100 dark:focus:ring-indigo-900/30 ' +
+  'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 ' +
+  'placeholder:text-slate-500 dark:placeholder:text-slate-400 placeholder:font-normal ' +
+  'border-slate-200 dark:border-slate-700 focus:border-indigo-500 dark:focus:border-indigo-400'
+
 export default function StudentRegistration() {
   const [formData, setFormData] = useState<FormData>({
     firstName: '',
@@ -61,7 +67,7 @@ export default function StudentRegistration() {
       throw new Error('Failed to upload image')
     }
 
-    const data = await response.json()
+    const data = (await response.json()) as { imageUrl: string }
     return data.imageUrl
   }
 
@@ -71,7 +77,6 @@ export default function StudentRegistration() {
     setMessage(null)
 
     try {
-      // Upload image first
       let finalImageUrl = imageUrl
       if (imageFile && !imageUrl) {
         finalImageUrl = await uploadImage()
@@ -82,7 +87,6 @@ export default function StudentRegistration() {
         throw new Error('Image upload failed')
       }
 
-      // Submit student data
       const response = await fetch('/api/students', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -92,7 +96,7 @@ export default function StudentRegistration() {
         }),
       })
 
-      const data = await response.json()
+      const data = (await response.json()) as { error?: string }
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to register student')
@@ -103,7 +107,6 @@ export default function StudentRegistration() {
         text: `Student ${formData.firstName} ${formData.lastName} registered successfully!`,
       })
 
-      // Reset form
       setFormData({
         firstName: '',
         lastName: '',
@@ -126,78 +129,84 @@ export default function StudentRegistration() {
 
   return (
     <form onSubmit={handleSubmit} className="max-w-2xl mx-auto space-y-6">
-      {/* Image Upload */}
       <ImageUpload onImageSelected={handleImageSelected} previewUrl={previewUrl} />
 
-      {/* Form Inputs */}
       <div className="space-y-4">
-        <input
-          type="text"
-          name="firstName"
-          value={formData.firstName}
-          onChange={handleInputChange}
-          placeholder="First Name"
-          required
-          className="w-full px-6 py-4 text-lg border-2 border-gray-300 rounded-full focus:border-blue-500 focus:outline-none transition-colors"
-        />
+        <div className="relative">
+          <input
+            type="text"
+            name="firstName"
+            value={formData.firstName}
+            onChange={handleInputChange}
+            placeholder="First Name"
+            required
+            className={inputBase}
+          />
+        </div>
 
-        <input
-          type="text"
-          name="lastName"
-          value={formData.lastName}
-          onChange={handleInputChange}
-          placeholder="Last Name"
-          required
-          className="w-full px-6 py-4 text-lg border-2 border-gray-300 rounded-full focus:border-blue-500 focus:outline-none transition-colors"
-        />
+        <div className="relative">
+          <input
+            type="text"
+            name="lastName"
+            value={formData.lastName}
+            onChange={handleInputChange}
+            placeholder="Last Name"
+            required
+            className={inputBase}
+          />
+        </div>
 
-        <input
-          type="text"
-          name="indexNumber"
-          value={formData.indexNumber}
-          onChange={handleInputChange}
-          placeholder="Index Number"
-          required
-          className="w-full px-6 py-4 text-lg border-2 border-gray-300 rounded-full focus:border-blue-500 focus:outline-none transition-colors"
-        />
+        <div className="relative">
+          <input
+            type="text"
+            name="indexNumber"
+            value={formData.indexNumber}
+            onChange={handleInputChange}
+            placeholder="Index Number"
+            required
+            className={inputBase}
+          />
+        </div>
 
-        <input
-          type="text"
-          name="studentId"
-          value={formData.studentId}
-          onChange={handleInputChange}
-          placeholder="Student ID"
-          required
-          className="w-full px-6 py-4 text-lg border-2 border-gray-300 rounded-full focus:border-blue-500 focus:outline-none transition-colors"
-        />
+        <div className="relative">
+          <input
+            type="text"
+            name="studentId"
+            value={formData.studentId}
+            onChange={handleInputChange}
+            placeholder="Student ID"
+            required
+            className={inputBase}
+          />
+        </div>
 
-        <input
-          type="text"
-          name="nfcCode"
-          value={formData.nfcCode}
-          onChange={handleInputChange}
-          placeholder="NFC Code (from card scan)"
-          required
-          className="w-full px-6 py-4 text-lg border-2 border-gray-300 rounded-full focus:border-blue-500 focus:outline-none transition-colors"
-        />
+        <div className="relative">
+          <input
+            type="text"
+            name="nfcCode"
+            value={formData.nfcCode}
+            onChange={handleInputChange}
+            placeholder="NFC Code (from card scan)"
+            required
+            className={inputBase}
+          />
+        </div>
       </div>
 
-      {/* Submit Button */}
       <button
         type="submit"
         disabled={isSubmitting || !imageFile}
-        className="w-full px-6 py-4 bg-blue-600 text-white text-lg font-semibold rounded-full hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+        className="w-full px-6 py-4 bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-[15px] font-semibold rounded-full hover:from-indigo-700 hover:to-blue-700 disabled:from-slate-300 disabled:to-slate-300 dark:disabled:from-slate-700 dark:disabled:to-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed transition-all shadow-sm hover:shadow-md"
       >
         {isSubmitting ? 'Registering...' : 'Register Student'}
       </button>
 
-      {/* Message */}
       {message && (
         <div
-          className={`p-4 rounded-full text-center font-medium ${
+          className={`p-4 rounded-2xl text-center text-[13px] font-medium border ${
             message.type === 'success'
-              ? 'bg-green-100 text-green-800'
-              : 'bg-red-100 text-red-800'
+              ? 'bg-emerald-50 dark:bg-emerald-950 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+              : 'bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800 text-red-800 dark:text-red-200'
           }`}
         >
           {message.text}
