@@ -85,14 +85,20 @@ External device requests student data for offline caching.
       "indexNumber": "12345",
       "studentId": "STU-001",
       "nfcCode": "NFC-ABC-123",
-      "imageUrl": "https://res.cloudinary.com/...",
-      "imageBase64": "data:image/jpeg;base64,/9j/4AAQ..."
+      "imageUrl": "https://res.cloudinary.com/.../original.jpg",
+      "faceUrl": "https://res.cloudinary.com/.../c_limit,w_800,q_auto:good,f_jpg/original.jpg"
     }
   ]
 }
 ```
 
-Returns images as **base64 data URIs** so the client can cache them for offline use.
+Returns **image URLs, not image bytes**. `faceUrl` is a Cloudinary derivative of
+`imageUrl` — capped at 800px, quality-optimized, and normalized to JPEG for
+OpenCV-based consumers — typically 60–120 KB versus several MB for the original.
+
+Clients that need offline copies should fetch `faceUrl` themselves, concurrently
+and with their own caching. Inlining the bytes here made the response scale with
+roster size and exceeded Vercel's 4.5 MB body cap almost immediately.
 
 ### 2. Bulk Send Verification Results
 

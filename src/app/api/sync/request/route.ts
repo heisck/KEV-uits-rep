@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma, type StudentBasic } from '@/lib/prisma'
-import { imageToBase64 } from '@/lib/cloudinary'
+import { faceReferenceUrl } from '@/lib/cloudinary'
 
 interface SyncRequestBody {
   indexFrom: number | string
@@ -9,8 +9,14 @@ interface SyncRequestBody {
   deviceInfo?: string
 }
 
-type StudentWithImages = StudentBasic & {
-  imageBase64: string
+/**
+ * `faceUrl` is a downscaled, JPEG-normalized derivative of `imageUrl`, sized for
+ * face recognition. Sending URLs instead of inlined base64 keeps this response
+ * a few hundred KB at any roster size — the previous base64 payload exceeded
+ * Vercel's 4.5 MB response cap past roughly two students.
+ */
+type StudentWithFaceRef = StudentBasic & {
+  faceUrl: string
 }
 
 export async function POST(request: NextRequest) {
@@ -64,27 +70,16 @@ export async function POST(request: NextRequest) {
       data: { studentCount: students.length },
     })
 
-    const studentsWithImages: StudentWithImages[] = await Promise.all(
-      students.map(async (student) => {
-        const imageBase64 = await imageToBase64(student.imageUrl)
-        return {
-          id: student.id,
-          firstName: student.firstName,
-          lastName: student.lastName,
-          indexNumber: student.indexNumber,
-          studentId: student.studentId,
-          nfcCode: student.nfcCode,
-          imageUrl: student.imageUrl,
-          imageBase64,
-        }
-      })
-    )
+    const studentsWithFaceRefs: StudentWithFaceRef[] = students.map((student) => ({
+      ...student,
+      faceUrl: faceReferenceUrl(student.imageUrl),
+    }))
 
     return NextResponse.json({
       success: true,
       sessionId: session.id,
-      count: studentsWithImages.length,
-      data: studentsWithImages,
+      count: studentsWithFaceRefs.length,
+      data: studentsWithFaceRefs,
     })
   } catch (error) {
     console.error('POST /api/sync/request error:', error)
